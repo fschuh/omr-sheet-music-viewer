@@ -1765,7 +1765,9 @@ export function DocumentViewer({
     commitTransform({ scale, x: (rect.width - layout.width * scale) / 2, y: 32 });
   }
 
-  useEffect(() => {
+  // Before the page is painted, so a score opens at its fitted zoom rather than drawn first at
+  // the default and then refitted.
+  useLayoutEffect(() => {
     activePointers.current.clear();
     dragStart.current = null;
     pinchStart.current = null;
@@ -1774,7 +1776,7 @@ export function DocumentViewer({
     commitTransform(initialViewportTransform ?? DEFAULT_VIEWPORT_TRANSFORM);
   }, [documentKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (initialViewportTransform || pages.length === 0 || autoFitMarker.current === autoFitPhase) return;
     autoFitMarker.current = autoFitPhase;
     fitWidth();
