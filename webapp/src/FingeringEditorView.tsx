@@ -172,6 +172,8 @@ function FingerPickerControls({ editor, fingering }: { editor: FingeringEditor; 
 /**
  * The finger picker opened from the keyboard, standing over the ringed note's finger there,
  * where it was clicked; held inside the window at its sides, its caret still on the finger.
+ * It stands clear of every finger on the keys below it, as a black key's beside a white
+ * key's, rising over the highest, a line then running from its caret down to the finger.
  */
 export function KeyboardFingerPicker({ editor }: { editor: FingeringEditor }) {
   const cursor = editor.cursor;
@@ -180,7 +182,7 @@ export function KeyboardFingerPicker({ editor }: { editor: FingeringEditor }) {
   const midi = cursor ? pitchToMidi(cursor.pitch) : null;
   const hand = fingering?.left ? "left" : "right";
   const pickerRef = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<{ x: number; y: number; slide: number } | null>(null);
+  const [place, setPlace] = useState<{ x: number; y: number; slide: number; lead: number } | null>(null);
   // The keyboard's markers move with its keys, so the finger is found again after each render.
   const [, setResized] = useState(0);
   useEffect(() => {
@@ -199,8 +201,6 @@ export function KeyboardFingerPicker({ editor }: { editor: FingeringEditor }) {
     }
     const box = marker.getBoundingClientRect();
     const x = box.left + box.width / 2;
-    // Clear of the finger by the outlined caret's length.
-    const y = box.top - 11;
     const width = pickerRef.current?.offsetWidth ?? 0;
     const margin = 8;
     let slide = 0;
@@ -209,15 +209,29 @@ export function KeyboardFingerPicker({ editor }: { editor: FingeringEditor }) {
     // The caret stays clear of the picker's rounded corners.
     const most = Math.max(0, width / 2 - 18);
     slide = Math.max(-most, Math.min(most, slide));
-    if (!place || Math.abs(place.x - x) > 0.5 || Math.abs(place.y - y) > 0.5 || Math.abs(place.slide - slide) > 0.5) {
-      setPlace({ x, y, slide });
+    // The highest finger on the keys under the picker, the clicked one included.
+    const left = x + slide - width / 2 - KEY_PICKER_CLEARANCE;
+    const right = x + slide + width / 2 + KEY_PICKER_CLEARANCE;
+    let top = box.top;
+    for (const other of window.document.querySelectorAll(".piano-key-label .piano-key-finger")) {
+      const ring = other.getBoundingClientRect();
+      if (ring.width === 0 || ring.right < left || ring.left > right) continue;
+      top = Math.min(top, ring.top);
+    }
+    // Clear of the finger by the outlined caret's length; raised over another, a line runs on
+    // from the caret's tip down to the clicked finger.
+    const y = top - KEY_PICKER_CARET;
+    const lead = top < box.top - 0.5 ? box.top - y : 0;
+    if (!place || Math.abs(place.x - x) > 0.5 || Math.abs(place.y - y) > 0.5 || Math.abs(place.slide - slide) > 0.5 || Math.abs(place.lead - lead) > 0.5) {
+      setPlace({ x, y, slide, lead });
     }
   });
   if (!shown) return null;
   return (
+    <>
     <div
       ref={pickerRef}
-      className={`finger-picker on-keyboard above ${handClass(fingering.left)}`}
+      className={`finger-picker on-keyboard above ${handClass(fingering.left)}${place && place.lead > 0 ? " leaded" : ""}`}
       role="group"
       aria-label={`Finger for ${cursor.pitch}`}
       style={{
@@ -226,12 +240,15 @@ export function KeyboardFingerPicker({ editor }: { editor: FingeringEditor }) {
         visibility: place ? undefined : "hidden",
         transform: `translate(calc(-50% + ${place?.slide ?? 0}px), -100%)`,
         ["--caret-slide" as string]: `${-(place?.slide ?? 0)}px`,
+        // The line from the caret's tip down to the clicked finger, from the frame's inner edge.
+        ["--lead" as string]: `${place?.lead ?? 0}px`,
       }}
       onPointerDown={stop}
       onPointerMove={stop}
     >
       <FingerPickerControls editor={editor} fingering={fingering} />
     </div>
+    </>
   );
 }
 
@@ -311,6 +328,11 @@ function FingerPicker({
     frame.host,
   );
 }
+
+/** How far the keyboard's picker stands above the finger under it: its outlined caret's length. */
+const KEY_PICKER_CARET = 11;
+/** How far past its sides the keyboard's picker keeps clear of fingers, in pixels. */
+const KEY_PICKER_CLEARANCE = 2;
 
 /** A staff's stripe, in page units; `key` names its system, staff and hand. */
 interface StaffBandBox {

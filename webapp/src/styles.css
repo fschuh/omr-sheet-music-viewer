@@ -2922,6 +2922,20 @@ button:disabled {
   bottom: -7px;
 }
 
+/* Raised over another finger, the keyboard's picker is tied to its own by a line in its outline,
+   running on from the caret's tip: part of the picker, drawn as its outline is, under the caret. */
+.finger-picker.on-keyboard.leaded::before {
+  background: #f3efe8;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+  content: "";
+  height: var(--lead);
+  left: calc(50% + var(--caret-slide, 0px) - 1px);
+  pointer-events: none;
+  position: absolute;
+  top: 100%;
+  width: 2px;
+}
+
 .finger-picker.right-hand { --hand: var(--hand-right); }
 .finger-picker.left-hand { --hand: var(--hand-left); }
 

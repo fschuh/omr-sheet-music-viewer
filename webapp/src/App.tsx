@@ -1724,24 +1724,36 @@ export function App() {
     [fingerCursor, fingerCursorLeft, fingerEditor.editing],
   );
   // The ringed moment's fingers on the keyboard pick their notes, as their labels on the page do.
+  // The keyboard's fingers the editor can pick, by key and hand: the moment's struck notes,
+  // and the notes it holds on from a tie, which stand for the note the tie starts at.
   const keyboardFingerTargets = useMemo(() => {
     const result = new Map<string, string>();
-    if (!fingerEditor.editing) return result;
+    const fingerings = fingerEditor.fingerings;
+    if (!fingerEditor.editing || !fingerings) return result;
+    const handKey = (pitch: string, left: boolean) => `${pitchToMidi(pitch)}|${left ? "L" : "R"}`;
     for (const target of fingerEditor.momentNotes) {
-      const left = fingerEditor.fingerings?.[target.id]?.left === true;
-      const key = `${pitchToMidi(target.pitch)}|${left ? "L" : "R"}`;
+      const key = handKey(target.pitch, fingerings[target.id]?.left === true);
       if (!result.has(key)) result.set(key, target.id);
     }
+    const moment = fingerEditor.cursorMoment;
+    for (const note of moment?.notes ?? []) {
+      if (note.startsAttack) continue;
+      const heldId = `page-${moment!.pageIndex + 1}-${note.visualGroupId}`;
+      const id = fingerings[heldId]?.tiedTo ?? heldId;
+      if (!fingerings[id]) continue;
+      const key = handKey(note.pitch, (fingerings[heldId] ?? fingerings[id]).left === true);
+      if (!result.has(key)) result.set(key, id);
+    }
     return result;
-  }, [fingerEditor.editing, fingerEditor.fingerings, fingerEditor.momentNotes]);
+  }, [fingerEditor.cursorMoment, fingerEditor.editing, fingerEditor.fingerings, fingerEditor.momentNotes]);
   const keyboardFingerPickable = useCallback(
     (midi: number, left: boolean) => keyboardFingerTargets.has(`${midi}|${left ? "L" : "R"}`),
     [keyboardFingerTargets],
   );
   const pickKeyboardFinger = useCallback((midi: number, left: boolean) => {
     const id = keyboardFingerTargets.get(`${midi}|${left ? "L" : "R"}`);
-    if (!id) return;
-    fingerEditorRef.current.pickOnKeyboard(id);
+    // A held note is picked as the note its tie starts at, its picker on the keyboard too.
+    if (id) fingerEditorRef.current.pickOnKeyboard(id);
   }, [keyboardFingerTargets]);
   // The note the pointer is over, in its hand's darker colour; the edited note keeps its own.
   const fingerHoverId = fingerEditor.hoverId;
