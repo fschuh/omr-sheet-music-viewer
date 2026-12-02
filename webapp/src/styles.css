@@ -2750,15 +2750,20 @@ button:disabled {
 
 .fingering-layer .fingering-label.right-hand { --hand: var(--hand-right); --hand-ink: var(--hand-right-dark); }
 .fingering-layer .fingering-label.left-hand { --hand: var(--hand-left); --hand-ink: var(--hand-left-dark); }
+/* A label's digit in its hand's colour, deepened enough to read on white. */
+.fingering-layer .fingering-label,
+.document-page .fingering-pop { --hand-digit: color-mix(in srgb, var(--hand) 72%, #000); }
 
-.fingering-layer .fingering-label.predicted .fingering-face { fill: #fff; stroke: var(--hand); }
-.fingering-layer .fingering-label.predicted text { fill: var(--hand-ink); }
+/* A predicted finger is its digit alone, in its hand's colour, on a disc of white, unoutlined,
+   that keeps it clear of the staff lines, stems and beams behind; the player's own, filled,
+   stands out from it. */
+.fingering-layer .fingering-label.predicted .fingering-face,
+.fingering-layer .fingering-label.printed .fingering-face { fill: #fff; stroke: none; }
+.fingering-layer .fingering-label.predicted text { fill: var(--hand-digit); }
 .fingering-layer .fingering-label.yours .fingering-face { fill: var(--hand-ink); stroke: var(--hand-ink); }
 .fingering-layer .fingering-label.yours text { fill: #fff; }
 /* A printed finger kept, labelled so that its stack reads in order: the score's digit, in a
-   serif whose digits share one height, so they centre alike, in a circle of neutral grey
-   rather than a hand's colour. */
-.fingering-layer .fingering-label.printed .fingering-face { fill: #fff; stroke: #a39b91; }
+   serif whose digits share one height, so they centre alike, in ink rather than a hand's colour. */
 .fingering-layer .fingering-label.printed text { fill: #24211d; font-family: "Times New Roman", Times, serif; font-style: italic; }
 
 /* The note the pointer is over, on its label or its notehead: the cursor's ring, in its
@@ -2826,9 +2831,9 @@ button:disabled {
 
 .document-page .fingering-pop.right-hand { --hand: var(--hand-right); --hand-ink: var(--hand-right-dark); }
 .document-page .fingering-pop.left-hand { --hand: var(--hand-left); --hand-ink: var(--hand-left-dark); }
-.document-page .fingering-pop.predicted { background: #fff; border-color: var(--hand); color: var(--hand-ink); }
+.document-page .fingering-pop.predicted { background: #fff; border-color: #fff; color: var(--hand-digit); }
 .document-page .fingering-pop.yours { background: var(--hand-ink); border-color: var(--hand-ink); color: #fff; }
-.document-page .fingering-pop.printed { background: #fff; border-color: #a39b91; color: #24211d; font-family: "Times New Roman", Times, serif; font-style: italic; }
+.document-page .fingering-pop.printed { background: #fff; border-color: #fff; color: #24211d; font-family: "Times New Roman", Times, serif; font-style: italic; }
 
 @keyframes fingering-pop {
   0% { opacity: 1; transform: var(--at) scale(1.55); }

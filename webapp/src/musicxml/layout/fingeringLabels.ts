@@ -13,17 +13,23 @@ import { glyphBox } from "../fonts/smufl";
 import type { Bounds, Drawable, LayoutPage } from "../model/layout";
 
 /** A label's diameter, in staff spaces. */
-export const LABEL_SIZE = 1.7;
+export const LABEL_SIZE = 1.4;
 /** Between the music and the nearest label, in staff spaces. */
 export const LABEL_GAP = 0.6;
-/** Between two labels of a stack, in staff spaces. */
+/** Between two labels side by side, in staff spaces. */
 export const STACK_GAP = 0.15;
+/** From one label of a stack to the next, in staff spaces: close, as engraved fingerings stack. */
+export const STACK_STEP = 1.5;
 /**
- * Between the labels of two groups on one side of a moment, such as two voices' chords or a
- * chord and the notes moved to its hand, in staff spaces: room for both stacks' outlines and
- * a gap between them.
+ * Between notes moved to a hand and the group beside them on one side of a moment, in staff
+ * spaces: room for the moved notes' outline and a gap past it.
  */
 export const MOVED_GAP = 0.8;
+/**
+ * Between two of a hand's own chords on one side of a moment, as two voices', in staff spaces:
+ * clearly wider than between a chord's own labels, which their closeness alone marks as one.
+ */
+export const VOICE_GAP = 0.5;
 
 /**
  * The side of the staff a label's stack stands on at its moment: its stack ID without the
@@ -138,7 +144,7 @@ export function fingeringLabelLayout(
 ): FingeringLabelLayout {
   const sp = page.staffSpace;
   const size = LABEL_SIZE * sp;
-  const step = size + STACK_GAP * sp;
+  const step = STACK_STEP * sp;
   const gap = LABEL_GAP * sp;
   // The extent of the music struck at each moment of a part: its chords and the part's staves.
   const reach = new Map<string, { top: number; bottom: number }>();
@@ -249,12 +255,14 @@ export function fingeringLabelLayout(
     const system = Number(place.split("|")[0]);
     const columnX = momentX.get(place)!;
     const heights = members.map(([, group]) => size + (group.notes.length - 1) * step);
-    // Two single notes of the hand's own voices stand as close as a stack's labels, without its
-    // outline; a chord's outline, or notes moved from the other hand, take the wider gap.
+    // Two single notes of the hand's own voices stand as close as a chord's labels; a chord
+    // stands a little further from another of the hand's own, and notes moved from the other
+    // hand, outlined, take the widest gap.
+    const voiceGap = VOICE_GAP * sp;
     const gaps = members.slice(1).map(([, group], index) => {
       const before = members[index][1];
-      const loose = (candidate: typeof group) => candidate.notes.length === 1 && !candidate.moved;
-      return loose(group) && loose(before) ? step - size : apart;
+      if (group.moved || before.moved) return apart;
+      return group.notes.length === 1 && before.notes.length === 1 ? step - size : voiceGap;
     });
     const total = heights.reduce((sum, height) => sum + height, 0) + gaps.reduce((sum, gap) => sum + gap, 0);
     // The edge of the column nearest the music, from which its groups go outward.

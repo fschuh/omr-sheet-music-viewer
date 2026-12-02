@@ -403,6 +403,12 @@ function labelLook(fingering: EffectiveFingering, label: EditorLabel | undefined
 }
 
 /**
+ * A label's digit, as a share of its size: one size for all, bare or in a filled circle; large
+ * in its circle, which is kept small so that a chord's labels stack close.
+ */
+const LABEL_DIGIT_SHARE = 0.75;
+
+/**
  * A label's circle and digit, centred on the origin. A printed finger's serif digit sits a
  * little higher than the others' sans: each font's digits are lowered by what centres them.
  */
@@ -410,7 +416,7 @@ function LabelFace({ size, finger, look }: { size: number; finger: number; look:
   return (
     <g className="fingering-label-body">
       <circle className="fingering-face" r={size / 2 - size * 0.04} strokeWidth={size * 0.08} />
-      <text dy={look === "printed" ? "0.33em" : "0.36em"} fontSize={size * 0.62}>{finger}</text>
+      <text dy={look === "printed" ? "0.33em" : "0.36em"} fontSize={size * LABEL_DIGIT_SHARE}>{finger}</text>
     </g>
   );
 }
@@ -566,7 +572,8 @@ export const FingeringPageLayer = memo(function FingeringPageLayer({
     const systemOfNote = (key: string) => chordOf.get(key)?.systemIndex ?? 0;
     return (
       <>
-        {layout.stacks.map((stack) => (
+        {/* A chord's labels, close together, need no outline; notes moved to the hand have one, to mark them moved. */}
+        {layout.stacks.filter((stack) => stack.moved).map((stack) => (
           <rect
             key={stack.id}
             style={systemFaintness(systemOfStack(stack.id))}
@@ -892,7 +899,7 @@ export const FingeringPageLayer = memo(function FingeringPageLayer({
             width: layout.size * k,
             height: layout.size * k,
             borderWidth: layout.size * 0.08 * k,
-            fontSize: layout.size * 0.62 * k,
+            fontSize: layout.size * LABEL_DIGIT_SHARE * k,
             ["--at" as string]: `translate3d(${(label.x - radius) * k}px, ${(label.y - radius) * k}px, 0)`,
           }}
         >

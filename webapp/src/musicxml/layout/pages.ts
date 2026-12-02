@@ -2,7 +2,7 @@
 // result into what rendering draws. Everything is computed in staff spaces and converted to
 // page pixels when drawn.
 import type { LayoutModel, PageFormat } from "../model/layout";
-import { LABEL_GAP, LABEL_SIZE, MOVED_GAP, STACK_GAP } from "./fingeringLabels";
+import { LABEL_GAP, LABEL_SIZE, MOVED_GAP, STACK_GAP, STACK_STEP } from "./fingeringLabels";
 import { fractionKey } from "../model/fraction";
 import type { ScoreModel } from "../model/score";
 import { beamGroups, crossStaffBeamGaps, layoutBeam, stemDirections, type BeamDrawing, type BeamGroup, type PlacedChord } from "./beams";
@@ -245,8 +245,10 @@ function addFingeringLabels(
     }
   }
   for (const column of columns.values()) {
-    const apart = (column.groups.size - 1) * (MOVED_GAP - STACK_GAP);
-    const height = LABEL_SIZE + (column.notes - 1) * (LABEL_SIZE + STACK_GAP) + apart;
+    const apart = (column.groups.size - 1) * (LABEL_SIZE + MOVED_GAP - STACK_STEP);
+    // A gap past the column's outermost label too, so that two systems' labels facing each
+    // other never quite touch.
+    const height = LABEL_SIZE + (column.notes - 1) * STACK_STEP + apart + STACK_GAP;
     const x1 = column.x1 - LABEL_SIZE / 2;
     const x2 = column.x2 + LABEL_SIZE / 2;
     // The staff's content in the column, beams included, as the labels are placed against it.

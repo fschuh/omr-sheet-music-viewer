@@ -3,7 +3,7 @@ import test from "node:test";
 import { parseMusicXml } from "../import/parseMusicXml";
 import type { LayoutNote, LayoutPage } from "../model/layout";
 import { note, piano, score } from "../testScores";
-import { fingeringLabelLayout, labelColumn, labelsNeedRoom, MOVED_GAP, STACK_GAP } from "./fingeringLabels";
+import { fingeringLabelLayout, LABEL_SIZE, labelColumn, labelsNeedRoom, MOVED_GAP, STACK_STEP } from "./fingeringLabels";
 import { pageFormat } from "./pageFormat";
 import { layoutScore } from "./pages";
 
@@ -126,7 +126,9 @@ test("with room for fingerings, a page's labels clear one another", () => {
     for (const b of layout.labels) {
       if (a === b) continue;
       const apart = Math.hypot(a.x - b.x, a.y - b.y);
-      assert.ok(apart >= layout.size - 0.5, `${a.key} and ${b.key} overlap`);
+      // A stack's labels stand a step apart, closer than their size; any others, clear.
+      const least = a.stackId === b.stackId ? STACK_STEP * page.staffSpace : layout.size;
+      assert.ok(apart >= least - 0.5, `${a.key} and ${b.key} overlap`);
     }
   }
 });
@@ -142,7 +144,7 @@ test("notes moved to the left hand get their labels' room below the part", () =>
   assert.ok(moved.systems.length > 1);
   const layout = fingeringLabelLayout(moved, () => true);
   const tallest = Math.max(...layout.stacks.map((stack) => (stack.bottom - stack.top) / moved.staffSpace));
-  assert.ok(Math.abs(tallest - (1.7 + 1.85)) < 0.01, "stacks of two labels, a chord's");
+  assert.ok(Math.abs(tallest - (LABEL_SIZE + STACK_STEP)) < 0.01, "stacks of two labels, a chord's");
   // Placed for those hands, the labels below each system stay clear of the next.
   for (let index = 0; index + 1 < moved.systems.length; index += 1) {
     const below = layout.labels.filter((label) => label.y > moved.systems[index].bottom && label.y < moved.systems[index + 1].top);
@@ -205,7 +207,7 @@ test("two voices struck together on a staff have a stack each, the higher voice 
   assert.equal(labelColumn(upper.stackId), labelColumn(lower.stackId), "in one column");
   assert.equal(layout.stacks.length, 0, "single notes, no outline");
   // Single notes, without outlines: as close as a stack's labels.
-  assert.ok(Math.abs(lower.y - upper.y - (layout.size + STACK_GAP * voices.staffSpace)) < 0.01, "the upper voice just above");
+  assert.ok(Math.abs(lower.y - upper.y - STACK_STEP * voices.staffSpace) < 0.01, "the upper voice just above");
   // Both voices moved to the left hand: still apart, and in pitch order with the left hand's
   // own note, the highest nearest the staff; each outlined as moved, though alone.
   const moved = (key: string) => /-s1-/.test(key);
@@ -270,7 +272,7 @@ test("a hand's groups at a moment stay together past a mark in their way", () =>
   const layout = fingeringLabelLayout(marked, staffHand);
   const label = (pitch: string) => layout.labels.find((value) => value.key === noteOf(marked, pitch).key)!;
   const apart = label("A4").y - label("C5").y;
-  assert.ok(Math.abs(apart - (layout.size + STACK_GAP * marked.staffSpace)) < 0.01, `the voices ${apart} apart, as in a stack`);
+  assert.ok(Math.abs(apart - STACK_STEP * marked.staffSpace) < 0.01, `the voices ${apart} apart, as in a stack`);
 });
 
 test("with room for fingerings, every label stays within its own system", () => {
