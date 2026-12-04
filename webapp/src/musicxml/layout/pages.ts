@@ -292,15 +292,28 @@ function topsFromGaps(gaps: number[]): number[] {
 }
 
 export interface LayoutOptions {
-  /** Space notes and systems so that a fingering label fits by every note. */
+  /** Space staves and systems so that the fingering labels fit above and below them. */
   fingeringRoom?: boolean;
+  /**
+   * With room for fingerings, space notes too, so that the labels of neighbouring notes stand
+   * side by side: for a score too dense for them otherwise. Without it, every note stands
+   * where the usual layout puts it.
+   */
+  spreadForLabels?: boolean;
+  /**
+   * How many systems each page holds, as another layout of the score has them: kept while the
+   * systems are the same, a page growing taller where its systems no longer fit it, rather than
+   * the score breaking into pages anew.
+   */
+  systemsPerPage?: readonly number[];
   /** Notes the player moved to the other hand, whose labels need room on that hand's side. */
   movedHand?: MovedHand;
 }
 
 export function layoutScore(score: ScoreModel, format: PageFormat, options: LayoutOptions = {}): LayoutModel {
-  // Labels in a row stand this far apart, centre to centre.
-  const room = options.fingeringRoom ? LABEL_SIZE + STACK_GAP : 0;
+  // Labels in a row stand this far apart, centre to centre, where notes are spread for them.
+  const room = options.fingeringRoom && options.spreadForLabels ? LABEL_SIZE + STACK_GAP : 0;
+  const labelRoom = options.fingeringRoom === true;
   const prepared = prepareScore(score);
   const staffCount = prepared.staves.length;
   const shapes = new Map<PreparedChord, ChordShape>();
@@ -364,7 +377,7 @@ export function layoutScore(score: ScoreModel, format: PageFormat, options: Layo
   const draft = annotate(score, prepared, systems, shapes, sp, crossStaff).directions.boxes;
   const skylines = new Map(systems.map((system) => {
     const skyline = staffSkylines(system, draft.get(system) ?? [], shapes, staffCount, crossStaff);
-    if (room > 0) addFingeringLabels(system, skyline, prepared, shapes, options.movedHand);
+    if (labelRoom) addFingeringLabels(system, skyline, prepared, shapes, options.movedHand);
     const gaps = system.staffTops.slice(1).map((top, index) => top - system.staffTops[index] - 4);
     const beamed = system.plan.measures.flatMap((measure) => groups[measure]).map((group) => crossStaffBeamGaps(group, shapes));
     const needed = gaps.map((gap, index) => Math.max(
@@ -389,6 +402,11 @@ export function layoutScore(score: ScoreModel, format: PageFormat, options: Layo
   // where the file breaks: the file's layout no longer holds, so its next page break is not
   // kept either, and the systems flow on instead of leaving a page nearly empty.
   let overflowed = false;
+  // The pages another layout broke the systems into, where they are the same systems.
+  const keptPages = options.systemsPerPage &&
+    options.systemsPerPage.reduce((total, count) => total + count, 0) === systems.length
+    ? new Set(options.systemsPerPage.slice(0, -1).reduce<number[]>((starts, count) => [...starts, (starts.at(-1) ?? 0) + count], []))
+    : null;
   systems.forEach((system, index) => {
     const first = system.plan.measures[0];
     // Only the file's defaults: the distances a measure's print sets are its exporter's spread
@@ -414,7 +432,10 @@ export function layoutScore(score: ScoreModel, format: PageFormat, options: Layo
     }
     const page = pagesOfSystems[pagesOfSystems.length - 1];
     const fileBreak = score.measures[first].newPage && !overflowed;
-    if (!page || fileBreak || used + least + height > pageHeight - margins.bottom) {
+    const breaks = keptPages
+      ? keptPages.has(index)
+      : fileBreak || used + least + height > pageHeight - margins.bottom;
+    if (!page || breaks) {
       overflowed = Boolean(page) && !fileBreak;
       // The title frame needs room above the first system, whatever distance the file asks for.
       const titleSpace = pagesOfSystems.length === 0 ? titleHeight : 0;
@@ -430,11 +451,20 @@ export function layoutScore(score: ScoreModel, format: PageFormat, options: Layo
       used += least + height;
     }
   });
+  // A page whose systems no longer fit it, its breaks kept, grows to hold them at the distances
+  // they prefer; the others keep the format's height.
+  const pageHeights = pagesOfSystems.map((page, pageIndex) => {
+    const heights = page.reduce((total, { system }) => total + system.staffTops[system.staffTops.length - 1] + 4, 0);
+    const least = page.reduce((total, entry) => total + entry.least, 0);
+    const preferred = page.reduce((total, entry) => total + entry.preferred, 0);
+    const fits = pageTops[pageIndex] + heights + least <= pageHeight - margins.bottom;
+    return fits ? pageHeight : pageTops[pageIndex] + heights + preferred + margins.bottom;
+  });
   pagesOfSystems.forEach((page, pageIndex) => {
     const heights = page.reduce((total, { system }) => total + system.staffTops[system.staffTops.length - 1] + 4, 0);
     const least = page.reduce((total, entry) => total + entry.least, 0);
     const slack = page.reduce((total, entry) => total + entry.preferred - entry.least, 0);
-    const room = pageHeight - margins.bottom - pageTops[pageIndex] - heights - least;
+    const room = pageHeights[pageIndex] - margins.bottom - pageTops[pageIndex] - heights - least;
     const share = slack > 0 ? Math.max(0, Math.min(1, room / slack)) : 0;
     let top = pageTops[pageIndex];
     for (const entry of page) {
@@ -456,7 +486,8 @@ export function layoutScore(score: ScoreModel, format: PageFormat, options: Layo
   );
   const pages = pagesOfSystems.map((page, pageIndex) =>
     drawPage(pageIndex, page.map((entry) => entry.system), {
-      score, prepared, shapes, format, sp, firstSystem: systems[0], spanners, printedFingerings: marks.fingerings, fingeringRoom: room > 0,
+      score, prepared, shapes, format: { ...format, height: pageHeights[pageIndex] * sp }, sp, firstSystem: systems[0], spanners,
+      printedFingerings: marks.fingerings, fingeringRoom: labelRoom,
     }),
   );
   return { format, pages };

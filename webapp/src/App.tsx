@@ -294,6 +294,23 @@ function movedHands(document: LoadedDocument | null): Record<string, boolean> {
   return result;
 }
 
+/**
+ * Whether the editor's labels, as it draws them, would overlap anywhere on the document's
+ * pages, across systems or, with `sideBySide` only, side by side: on any page, or only on
+ * those with a note of `keys`.
+ */
+function labelsCrowded(document: LoadedDocument, keys?: ReadonlySet<string>, sideBySide = false): boolean {
+  const resolved = document.resolvedFingerings;
+  if (!resolved) return false;
+  return document.pages.some((page) => {
+    const surface = page.surface;
+    if (!surface) return false;
+    if (keys && ![...keys].some((key) => surface.chords.some((chord) => chord.notes.some((note) => note.key === key)))) return false;
+    const labels = editorLabels(surface, (key) => resolved[`page-${page.index + 1}-${key}`]);
+    return labelsNeedRoom(surface, (key) => labels.get(key)?.left, (key) => labels.get(key)?.moved ?? false, sideBySide);
+  });
+}
+
 function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLInputElement ||
@@ -1424,17 +1441,23 @@ export function App() {
    * Back from the fingering editor to the playback it began in, at the note it last ringed,
    * realtime paused there; with no playback to go back to, the note is selected.
    */
-  // While editing fingers, a MusicXML score is laid out with room for a label by every note.
-  // The layout changes which page a note is on, so the fingerings move to the new viewer IDs.
+  // While editing fingers, a MusicXML score is laid out with room for its labels: its staves
+  // and systems spaced for them, its notes where they were; spread apart too only where labels
+  // side by side would otherwise overlap. The layout changes the notes' viewer IDs, so the
+  // fingerings move to the new ones.
   const documentRef = useRef(document);
   documentRef.current = document;
   const relayoutForFingering = useCallback((room: boolean): LoadedDocument | null => {
     const current = documentRef.current;
-    const next = current ? relayoutMusicXmlScore(current, room, movedHands(current)) : null;
-    if (!next || !next.documentMusicXml) return null;
-    const result = next.fingeringLayers
+    if (!current) return null;
+    const rekeyed = (next: LoadedDocument | null) => !next || !next.documentMusicXml ? null : next.fingeringLayers
       ? withFingeringLayers(next, rekeyFingeringLayers(next.fingeringLayers, viewerIdsByKey(next.documentMusicXml)))
       : next;
+    const hands = movedHands(current);
+    let result = rekeyed(relayoutMusicXmlScore(current, room, hands));
+    // Spread only where labels side by side would overlap, which spreading eases.
+    if (result && room && labelsCrowded(result, undefined, true)) result = rekeyed(relayoutMusicXmlScore(current, room, hands, true)) ?? result;
+    if (!result) return null;
     documentRef.current = result;
     setDocument(result);
     return result;
@@ -1479,16 +1502,7 @@ export function App() {
     checkedHands.current = hands;
     const changed = new Set([...Object.keys(hands), ...Object.keys(previous)].filter((key) => hands[key] !== previous[key]));
     if (changed.size === 0) return;
-    const resolved = current.resolvedFingerings;
-    const crowded = current.pages.some((page) => {
-      const surface = page.surface;
-      if (!surface) return false;
-      if (![...changed].some((key) => surface.chords.some((chord) => chord.notes.some((note) => note.key === key)))) return false;
-      // The labels as the editor draws them.
-      const labels = editorLabels(surface, (key) => resolved[`page-${page.index + 1}-${key}`]);
-      return labelsNeedRoom(surface, (key) => labels.get(key)?.left, (key) => labels.get(key)?.moved ?? false);
-    });
-    if (crowded) relayoutForFingering(true);
+    if (labelsCrowded(current, changed)) relayoutForFingering(true);
   }, [movedHandsKey, relayoutForFingering]);
   const enterFingerEditor = useCallback(() => {
     // Playback has just been stopped for editing; its loop waits for it to resume.

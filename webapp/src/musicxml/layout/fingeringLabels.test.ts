@@ -98,13 +98,40 @@ function denseScore(): string {
   return score([piano([bar(true), bar(false), bar(false), bar(false), bar(false), bar(false)])]);
 }
 
-function laidOut(fingeringRoom: boolean): LayoutPage {
+function laidOut(fingeringRoom: boolean, spreadForLabels = false): LayoutPage {
   const parsed = parseMusicXml(denseScore());
-  return layoutScore(parsed, pageFormat(parsed.defaults), { fingeringRoom }).pages[0];
+  return layoutScore(parsed, pageFormat(parsed.defaults), { fingeringRoom, spreadForLabels }).pages[0];
 }
 
-test("with room for fingerings, notes of one hand stand a label apart and the page says so", () => {
+test("with room for fingerings, every note stands where the usual layout has it", () => {
   const roomy = laidOut(true);
+  const plain = laidOut(false);
+  const xs = (page: LayoutPage) => page.chords.map((chord) => `${chord.id}:${chord.systemIndex}:${chord.notes[0].center[0].toFixed(3)}`);
+  assert.deepEqual(xs(roomy), xs(plain));
+  assert.equal(roomy.systems.length, plain.systems.length);
+});
+
+test("with room for fingerings, a page keeps the systems it is given, growing taller to hold them", () => {
+  const parsed = parseMusicXml(denseScore());
+  const format = pageFormat(parsed.defaults);
+  const plain = layoutScore(parsed, format);
+  const count = plain.pages.reduce((total, page) => total + page.systems.length, 0);
+  assert.ok(count > 1);
+  // Every system on one page, which is too short for them at the format's height.
+  const short = { ...format, height: format.height / 4 };
+  const kept = layoutScore(parsed, short, { fingeringRoom: true, systemsPerPage: [count] });
+  assert.equal(kept.pages.length, 1);
+  assert.equal(kept.pages[0].systems.length, count);
+  assert.ok(kept.pages[0].height > short.height, "taller than the format");
+  const lowest = kept.pages[0].systems.at(-1)!.bottom;
+  assert.ok(lowest < kept.pages[0].height - short.margins.bottom + 0.5, "its last system on it");
+  // Pages that are not the same systems' break afresh.
+  const fresh = layoutScore(parsed, short, { fingeringRoom: true, systemsPerPage: [count + 1] });
+  assert.ok(fresh.pages.length > 1);
+});
+
+test("spread for fingerings, notes of one hand stand a label apart and the page says so", () => {
+  const roomy = laidOut(true, true);
   const plain = laidOut(false);
   assert.equal(roomy.fingeringRoom, true);
   assert.equal(plain.fingeringRoom, undefined);

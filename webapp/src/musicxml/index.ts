@@ -105,28 +105,37 @@ export function musicXmlScoreDocument(jobId: string, file: MusicXmlScoreFile): L
 }
 
 /**
- * The open score laid out again, with room for a fingering label by every note or without:
- * its pages and document MusicXML change, and everything else about the document is kept.
- * With room, `movedHands` gives the notes moved to the other hand, by structural key (true for
- * the left), whose labels need room on that side. Notes keep their structural keys, but may
- * move to other pages, so viewer IDs change. Null for a document that is not the open
- * MusicXML score.
+ * The open score laid out again, with room for its fingering labels or without: its pages and
+ * document MusicXML change, and everything else about the document is kept. With room, staves
+ * and systems are spaced for the labels above and below them, every note where the usual
+ * layout has it, on the same page, a page growing taller where it must; `spread` spaces the
+ * notes too, for labels too close side by side otherwise. `movedHands` gives the notes moved to
+ * the other hand, by structural key (true for the left), whose labels need room on that side.
+ * Notes keep their structural keys, but may move to other pages, so viewer IDs change. Null
+ * for a document that is not the open MusicXML score.
  */
 export function relayoutMusicXmlScore(
   document: LoadedDocument,
   fingeringRoom: boolean,
   movedHands: Readonly<Record<string, boolean>> = {},
+  spread = false,
 ): LoadedDocument | null {
   if (document.source.kind !== "musicxml" || opened?.jobId !== document.jobId) return null;
   let layout = opened.plain;
   if (fingeringRoom) {
-    const hands = JSON.stringify(Object.entries(movedHands).sort(([a], [b]) => a.localeCompare(b)));
+    const hands = `${spread ? "spread|" : ""}${JSON.stringify(Object.entries(movedHands).sort(([a], [b]) => a.localeCompare(b)))}`;
     if (opened.roomy?.hands !== hands) {
       // The layout for the hands before goes, and its pages' images with it.
       if (opened.roomy) releasePageImages(surfaces(opened.roomy.layout));
       opened.roomy = {
         hands,
-        layout: laidOutAgain(opened.plain, opened.score, opened.file, { fingeringRoom, movedHand: (key) => movedHands[key] }),
+        layout: laidOutAgain(opened.plain, opened.score, opened.file, {
+          fingeringRoom,
+          spreadForLabels: spread,
+          // Spread, the systems are others, broken into pages afresh.
+          systemsPerPage: spread ? undefined : opened.plain.pages.map((page) => page.surface?.systems.length ?? 0),
+          movedHand: (key) => movedHands[key],
+        }),
       };
     }
     layout = opened.roomy.layout;

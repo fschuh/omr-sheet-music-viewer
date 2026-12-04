@@ -18,6 +18,11 @@ export const LABEL_SIZE = 1.4;
 export const LABEL_GAP = 0.6;
 /** Between two labels side by side, in staff spaces. */
 export const STACK_GAP = 0.15;
+/**
+ * The least distance, in staff spaces, between two labels side by side, centre to centre,
+ * before their digits close in on each other: a digit's width and a gap.
+ */
+export const DIGITS_APART = 0.8;
 /** From one label of a stack to the next, in staff spaces: close, as engraved fingerings stack. */
 export const STACK_STEP = 1.5;
 /**
@@ -290,15 +295,17 @@ export function fingeringLabelLayout(
 
 /**
  * Whether the page's labels, placed for the given hands, need more room than its layout gives
- * them: a stack below a system reaching the next system or the labels above it, a stack above
+ * them: a stack below a system reaching the next system or the labels above it there, a stack above
  * reaching the system before or the labels below that, or two stacks side by side on one side
  * of a system overlapping. Moving a note to the other hand can do any of these; otherwise its
- * label fits where the layout made room, and the score need not be laid out again.
+ * label fits where the layout made room, and the score need not be laid out again. With
+ * `sideBySide`, only stacks side by side count: the only crowding spreading notes apart eases.
  */
 export function labelsNeedRoom(
   page: LayoutPage,
   handOf: (key: string) => boolean | undefined,
   moved?: (key: string) => boolean,
+  sideBySide = false,
 ): boolean {
   const layout = fingeringLabelLayout(page, handOf, moved);
   const half = layout.size / 2;
@@ -312,14 +319,20 @@ export function labelsNeedRoom(
   for (let index = 0; index < page.systems.length; index += 1) {
     const labels = bySystem.get(index) ?? [];
     const next = page.systems[index + 1];
-    if (next) {
-      const lowest = Math.max(-Infinity, ...labels.filter((label) => label.left).map((label) => label.y + half));
-      const nextLabels = bySystem.get(index + 1) ?? [];
-      const ceiling = Math.min(next.top, ...nextLabels.filter((label) => !label.left).map((label) => label.y - half));
-      if (lowest > ceiling - gap) return true;
+    if (next && !sideBySide) {
+      // The labels below this system against the next system's staves, and against the labels
+      // above it that stand where they do across the page.
+      const below = labels.filter((label) => label.left);
+      const above = (bySystem.get(index + 1) ?? []).filter((label) => !label.left);
+      for (const label of below) {
+        const bottom = label.y + half;
+        if (bottom > next.top - gap) return true;
+        if (above.some((other) => Math.abs(other.x - label.x) < layout.size && bottom > other.y - half - gap)) return true;
+      }
     }
-    // Stacks of one side, left to right: neighbours closer than a label overlap where their
-    // heights meet.
+    // Stacks of one side, left to right: neighbours whose digits would close in on each other
+    // where their heights meet. Closer than a label, but not that close, only their white
+    // discs overlap, unseen, and the notes keep their places.
     for (const left of [true, false]) {
       const stacks = new Map<string, { x: number; top: number; bottom: number }>();
       for (const label of labels.filter((candidate) => candidate.left === left)) {
@@ -331,7 +344,7 @@ export function labelsNeedRoom(
       const row = [...stacks.values()].sort((a, b) => a.x - b.x);
       for (let position = 1; position < row.length; position += 1) {
         const [a, b] = [row[position - 1], row[position]];
-        if (b.x - a.x < layout.size - 0.5 && a.top < b.bottom && b.top < a.bottom) return true;
+        if (b.x - a.x < DIGITS_APART * page.staffSpace && a.top < b.bottom && b.top < a.bottom) return true;
       }
     }
   }
