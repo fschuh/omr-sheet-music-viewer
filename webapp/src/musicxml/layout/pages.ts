@@ -175,7 +175,9 @@ function staffGaps(
 function staffSkylines(
   system: PlacedSystem, boxes: Box[], shapes: Map<PreparedChord, ChordShape>, staffCount: number, crossStaff: Set<PreparedChord>,
 ): Box[][] {
-  const skylines = Array.from({ length: staffCount }, (): Box[] => []);
+  // Each staff's lines, from end to end, so that what stands over a stretch of a staff with no
+  // notes in it, such as a tempo mark above the next system, is kept clear of its lines too.
+  const skylines = Array.from({ length: staffCount }, (): Box[] => [{ x1: system.left, x2: system.right, top: 0, bottom: 4 }]);
   const relative = (staff: number, box: Box): Box => {
     const top = system.top + system.staffTops[staff];
     return { x1: box.x1, x2: box.x2, top: box.top - top, bottom: box.bottom - top };
